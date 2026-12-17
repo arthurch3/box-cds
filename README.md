@@ -8,6 +8,7 @@ Boîte immersive (4 murs + sol projetés), pilotée par TouchDesigner, avec une 
 box.toe                    projet principal (coquille : il charge les composants)
 components/                un .tox externe par composant
   root_generator.tox       réseau de racines simple (1 réseau)
+  multi_root_2.tox         réseau de racines guidé par des formes (rivière, îlots, arbres)
   multi_network.tox        la boîte : sol + 4 murs, végétation / terre / eau + réseau humain
 scripts/<composant>/       scripts Python et shaders GLSL, synchronisés avec les DATs
 data/climat/               dataset climat 1950–2025 (valeurs 0–1) + synthèse des variables
@@ -74,6 +75,20 @@ Les réseaux du sol ne montent pas sur les murs.
 **Réseau humain** (page *Humain*) : *Personne détectée (trig)* ajoute une personne manuelle (position aléatoire). Depuis chaque personne, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Il n'ajoute pas de calque : là où il passe, la couleur des réseaux existants vire d'abord au rouge, puis leur forme se géométrise : les îlots deviennent des **parcelles** rectangulaires (*Taille des parcelles*) aux courbes de niveau carrées, la rivière prend un tracé « métro » à 45° aux lignes droites, et sur les murs la végétation se redresse et s'aligne en traits raides. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
 
 Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data` et `persons`, lecture des clusters), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
+
+### `multi_root_2` — racines guidées par des formes
+
+Reprend le générateur de `root_generator` (croissance pas à pas, embranchements, évitement des collisions, rendu lumineux avec front de propagation, impulsions et scintillement). La différence : la croissance n'est plus libre. Chaque forme est une **région** (les racines ne peuvent pas en sortir) avec un **champ de direction** que les racines suivent, et ses propres points de départ.
+
+| Forme | Contrainte |
+|---|---|
+| Rivière | les racines partent de la source (5 départs sur la largeur) et suivent le courant dans le lit : longues lignes parallèles qui se tressent |
+| Îlots | les racines partent de la côte et suivent les courbes de niveau de l'îlot : anneaux concentriques fermés ; un îlot ne touche jamais l'eau |
+| Arbres | un tronc monte depuis le bas, puis les branches s'ouvrent en éventail dans le houppier |
+
+Page *Formes* : *Forme* (paysage = rivière + îlots, rivière, îlots, forêt, arbre), *Force de la contrainte* (0 = croissance libre comme `root_generator`, 1 = suit strictement la forme), nombre et taille des rivières / îlots / arbres, méandres, *Teinte par forme* et une couleur par forme. Les autres pages (*Generation*, *Reseau*, *Couleurs*, *Lumiere*) sont celles de `root_generator`. Chaque point de départ a son halo (*Lumiere > Rootglow / Rootsize*). Tout se régénère aléatoirement avec *Regenerate*.
+
+Fichiers : `generator.py` (`build_shapes` construit les régions et champs, `grow` fait pousser, `rasterize`), `script_callbacks.py` (Script TOP `netmap`), `roots_callbacks.py` (texture des points de départ), `net_shader.glsl`.
 
 ### `root_generator` — réseau simple
 
