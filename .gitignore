@@ -1,0 +1,5 @@
+.DS_Store
+Backup/
+__pycache__/
+*.pyc
+touchdesigner-mcp-td/
