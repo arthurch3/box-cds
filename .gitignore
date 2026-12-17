@@ -1,5 +1,10 @@
+# macOS
 .DS_Store
+# Sauvegardes automatiques de TouchDesigner
 Backup/
+*.[0-9]*.toe
+*.[0-9]*.tox
+# Outil de connexion MCP (installe a part sur chaque machine)
+touchdesigner-mcp-td/
 __pycache__/
 *.pyc
-touchdesigner-mcp-td/
