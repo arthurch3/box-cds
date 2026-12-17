@@ -1,5 +1,5 @@
 // multi_network / face_shader : rendu d'une face de la boite (ou de l'apercu deplie)
-// Entrees : 0 = etat humain (espace deplie), 1 = donnees (ligne 0 = collines, ligne 1 = riviere),
+// Entrees : 0 = etat humain (espace deplie, A = halo des personnes), 1 = donnees (ligne 0 = collines, ligne 1 = riviere, ligne 2 = pieds d'arbres),
 //           2 = arbres du mur (pour l'apercu : atlas des 4 murs, nord/est en bas, sud/ouest en haut)
 // Espace commun : sol 0-1, murs de hauteur H autour (nord y>1, est x>1, sud y<0, ouest x<0).
 uniform vec4 uFace;    // x = face (0 sol, 1 nord, 2 est, 3 sud, 4 ouest, 5 apercu deplie), y = nb collines, z = nb points riviere, w = nb points riviere geometrique
@@ -17,8 +17,9 @@ uniform vec4 uEau2;    // x = tourbillons, y = delai, z = vitesse d'apparition (
 uniform vec4 uArbre;   // x = vitesse de croissance (unites/s), y = delai, z = scintillement, w = seve (impulsions)
 uniform vec4 uAir;     // x = quantite, y = descente (fraction du mur), z = derive, w = delai
 uniform vec4 uSym;     // x = symbiose, y = la terre suit la riviere, z = air <-> arbres, w = scintillement air
-uniform vec4 uHum;     // x = fin de l'etape couleur, y = debut de l'etape forme, z = force de la forme, w = maille du reseau humain (unites)
-uniform vec4 uHum2;    // xy = position personne, z = presente, w = eclat du front
+uniform vec4 uSym2;   // x = jonction arbre -> courbes de niveau, y = racines, z = longueur des racines (unites), w = libre
+uniform vec4 uHum;     // x = fin de l'etape couleur, y = debut de l'etape forme, z = force de la forme, w = taille des parcelles (unites)
+uniform vec4 uHum2;    // w = eclat du front (xyz plus utilises)
 uniform vec4 uPulse;   // x = intensite, y = vitesse, z = longueur d'onde, w = finesse
 
 out vec4 fragColor;
@@ -70,6 +71,28 @@ vec4 treeTex(int f, vec2 uv) {
 }
 float crown(int f, vec2 uv) {   // presence d'arbres autour (flou), pour les echanges air <-> arbres
 	return textureLod(sTD2DInputs[2], treeUV(f, uv), gPreview ? 4.0 : 5.0).r;
+}
+
+// parcelles agricoles (l'humain remplace les courbes de niveau) : rectangles emboites ou sillons
+float parcels(vec2 w, float s) {
+	float cx = floor(w.x / s);
+	float hx = hash1(cx * 3.7 + 1.0);
+	float sy = s * (0.55 + 0.9 * hx);
+	float yy = w.y + hx * s;
+	float cy = floor(yy / sy);
+	vec2 lo = vec2(w.x - cx * s, yy - cy * sy);
+	vec2 sz = vec2(s, sy);
+	float d = min(min(lo.x, sz.x - lo.x), min(lo.y, sz.y - lo.y));
+	float hc = hash2(vec2(cx, cy) + 4.1);
+	float sp = s * 0.15;
+	float fw = max(fwidth(w.x), 1e-5);
+	float edge = 1.0 - smoothstep(0.8, 2.0, d / fw);
+	float l;
+	if (hc < 0.45) l = aaLine(d / sp, 1.0);                                      // rectangles emboites
+	else if (hc < 0.72) l = aaLine(lo.x / (sp * 0.6), 1.0) * step(sp * 0.4, d);  // sillons verticaux
+	else if (hc < 0.95) l = aaLine(lo.y / (sp * 0.6), 1.0) * step(sp * 0.4, d);  // sillons horizontaux
+	else l = 0.0;                                                                // jachere
+	return max(l * 0.6, edge);
 }
 
 // distance signee a la riviere et abscisse le long de la riviere
@@ -136,8 +159,52 @@ void main()
 		if (formF > 0.001) { riverDist(w, int(uFace.w), true, dG, sG); dR = mix(dO, dG, formF); sR = mix(sO, sG, formF); }
 		else { dR = dO; sR = sO; }
 
-		// TERRE : courbes de niveau (les collines deviennent carrees quand l'humain colonise)
-		if (uCTerre.w > 0.0) {
+		float q = dR / wR, aq = abs(q);
+		float land = smoothstep(1.0, 1.35, aq);                     // pas de terre dans le lit de la riviere
+		float nearRiv = exp(-pow(max(aq - 0.8, 0.0) / 2.5, 2.0));    // proximite de l'eau (pour les fusions)
+
+		// pieds d'arbres (jonction mur / sol)
+		float rr = max(uSym2.z, 1e-3) * 0.55;
+		float tbH = 0.0, tbD = 1e9;
+		vec2 tbP = vec2(0.0), tbN = vec2(0.0, 1.0);
+		for (int i = 0; i < 64; i++) {
+			vec4 b = texelFetch(sTD2DInputs[1], ivec2(i, 2), 0);
+			if (b.w < 0.5) break;
+			vec2 dv = w - b.xy;
+			float d = mix(length(dv), max(abs(dv.x), abs(dv.y)), formF);
+			tbH += exp(-(d * d) / (rr * rr));
+			if (d < tbD) {
+				tbD = d; tbP = b.xy;
+				int bf = int(b.z + 0.5);
+				tbN = bf == 1 ? vec2(0.0, -1.0) : bf == 2 ? vec2(-1.0, 0.0) : bf == 3 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+			}
+		}
+		float tbNear = exp(-pow(tbD / rr, 2.0)) * uSym2.x;
+
+		// RACINES : les arbres plongent dans le sol, et fusionnent avec l'eau
+		float rootMask = 0.0;
+		if (uSym2.y > 0.0 && uCArbre.w > 0.0 && tbD < uSym2.z * 2.5) {
+			vec2 rel = w - tbP;
+			float r = length(rel);
+			float fwd = dot(rel, tbN);
+			float ang = atan(dot(rel, vec2(-tbN.y, tbN.x)), fwd);
+			float wob = (1.0 - formF) * 0.9 * (noise3(vec3(r * 16.0, ang * 2.0, tbP.x * 31.0 + tbP.y * 17.0)) - 0.5);
+			float y = (ang + wob) / PI * 7.0;
+			float ri = floor(y + 0.5);
+			float lr = uSym2.z * (0.35 + 0.8 * hash1(ri * 7.3 + tbP.x * 13.0 + tbP.y * 5.0)) * (1.0 + 1.5 * nearRiv);
+			float grow = (T - uArbre.y) * uArbre.x * 1.5;
+			float fade = (1.0 - smoothstep(lr * 0.5, lr, r)) * smoothstep(grow, grow - 0.02, r);
+			float line = aaLine(y, 1.4) * step(0.0, fwd + 0.002) * step(abs(ang), 1.5);
+			vec2 gp = floor(w * 700.0);                                  // en nuage de points, comme les arbres
+			float pts = 0.35 + 0.65 * step(0.35, hash2(gp));
+			rootMask = line * fade * uSym2.y * (isWall ? climb : 1.0);
+			vec3 rc = mix(uCArbre.rgb, mix(uCEau.rgb, vec3(1.0), 0.35), nearRiv * uSym.x);
+			float tw = 1.0 - uArbre.z * (0.5 + 0.5 * sin(T * 2.3 + hash2(gp) * 40.0));
+			col += rc * rootMask * pts * tw * uCArbre.w * 0.9;
+		}
+
+		// TERRE : courbes de niveau autour de la riviere ; parcelles quand l'humain colonise
+		if (uCTerre.w > 0.0 && land > 0.0) {
 			float h = 0.0;
 			int nb = int(uFace.y);
 			for (int i = 0; i < 64; i++) {
@@ -147,10 +214,16 @@ void main()
 				float dist = mix(length(dv), max(abs(dv.x), abs(dv.y)), formF);
 				h += b.w * exp(-(dist * dist) / (b.z * b.z));
 			}
-			// la terre prend la forme de l'eau pres de la riviere (vallee)
-			h -= uSym.y * exp(-pow(dR / (2.5 * wR), 2.0));
+			// jonction : le pied des arbres devient un reseau concentrique topographique
+			h += uSym2.x * 0.9 * tbH;
 			float x = h * uTerre.x + 0.5;
+			// la terre se forme autour de la riviere : les courbes suivent les berges
+			float bk = aq - 1.0;
+			x = mix(x, bk * 1.6 + 0.5, uSym.y * exp(-pow(bk / 2.5, 2.0)) * (1.0 - tbNear));
 			float line = aaLine(x, uTerre.y);
+			// l'humain fige la terre en parcelles carrees et rectangulaires
+			float pf = smoothstep(0.45, 1.0, formF);
+			if (pf > 0.001) line = mix(line, parcels(w, max(uHum.w, 0.01)), pf);
 			float k = floor(x + 0.5);
 			float major = mod(k, 5.0) == 0.0 ? 1.6 : 1.0;
 			float var = 0.55 + 0.45 * noise3(vec3(w * 7.0, T * 0.15));
@@ -160,14 +233,15 @@ void main()
 			float rev = smoothstep(R, R - 0.08, distance(w, uTerre2.xy));
 			vec3 c = uCTerre.rgb * uCTerre.w * line * major * var * fl * pul * rev;
 			// symbiose : la terre se teinte d'eau pres de la riviere
-			c = mix(c, uCEau.rgb * uCTerre.w * line * var * rev, uSym.x * 0.6 * exp(-pow(dR / (2.0 * wR), 2.0)));
-			col += c * climb;
-			floorTint += uCTerre.rgb * rev;
+			c = mix(c, uCEau.rgb * uCTerre.w * line * var * rev, uSym.x * 0.6 * exp(-pow(bk / 1.2, 2.0)));
+			// jonction : les anneaux autour des pieds d'arbres prennent la couleur des arbres
+			c = mix(c, uCArbre.rgb * uCTerre.w * line * var * fl * rev, tbNear * 0.7);
+			col += c * climb * land;
+			floorTint += uCTerre.rgb * rev * land;
 		}
 
 		// EAU : grande riviere en longues lignes de courant + tourbillons
 		if (uCEau.w > 0.0) {
-			float q = dR / wR;
 			float bank = 1.0 - smoothstep(0.75, 1.35, abs(q));
 			float sRev = (T - uEau2.y) * uEau2.z;
 			float flowIn = smoothstep(sRev, sRev - 0.1, sR);
@@ -198,6 +272,8 @@ void main()
 				}
 				// symbiose : bords de la riviere teintes de terre
 				c = mix(c, c * 0.5 + uCTerre.rgb * length(c) * 0.5, uSym.x * 0.5 * smoothstep(0.5, 1.2, abs(q)));
+				// fusion eau / racines : le courant s'efface et se teinte la ou les racines boivent
+				c = mix(c, c * 0.35 + uCArbre.rgb * length(c) * 0.5, clamp(rootMask * 1.5, 0.0, 1.0));
 				col += c * uCEau.w * bank * flowIn * climb;
 				floorTint += uCEau.rgb * bank * flowIn;
 			}
@@ -246,7 +322,8 @@ void main()
 				c += soil * sap * uArbre.w * uSym.x;
 				// echange air -> arbres : la couronne blanchit sous l'air
 				c = mix(c, uCAir.rgb, clamp(airMask * 2.0, 0.0, 1.0) * uSym.z * 0.5);
-				col += c * dens * rev * tw * uCArbre.w;
+				float baseFade = mix(1.0, smoothstep(0.0, 0.06, hgt), uSym2.x * 0.85);   // le tronc se fond dans les anneaux du sol
+				col += c * dens * rev * tw * uCArbre.w * baseFade;
 			}
 		}
 	}
@@ -258,27 +335,14 @@ void main()
 	float lum = dot(col - uBg.rgb, vec3(0.3, 0.59, 0.11));
 	col = mix(col, uBg.rgb + uCHum.rgb * lum * 1.3, colorF);
 
-	// ---- reseau humain : maille rigide (droites et diagonales) qui s'etend avec le front
-	if (hs.r > 0.5 && uCHum.w > 0.0) {
-		float g = max(uHum.w, 0.005);
-		vec2 p = w / g;
-		vec2 ci = floor(p);
-		vec2 f = fract(p);
-		float dens = 0.05 + 0.3 * level;
-		float ln = 0.0;
-		float fw = max(fwidth(p.x), 1e-5);
-		if (hash2(ci + 1.3) < dens) ln = max(ln, 1.0 - smoothstep(0.6, 1.6, abs(f.y - 0.5) / fw));
-		if (hash2(ci + 7.9) < dens) ln = max(ln, 1.0 - smoothstep(0.6, 1.6, abs(f.x - 0.5) / fw));
-		if (hash2(ci + 4.2) < dens * 0.4) ln = max(ln, 1.0 - smoothstep(0.6, 1.6, abs(f.x - f.y) / fw * 0.7071));
+	// ---- front humain : eclat bref sur les reseaux existants au moment ou ils sont atteints
+	if (hs.r > 0.5) {
 		float since = T - hs.b;
-		float flash = exp(-since / 0.6) * uHum2.w;
-		float pulse = 0.6 + 0.4 * sin(T * 2.0 - length(w - uHum2.xy) * 25.0);
-		col += uCHum.rgb * ln * uCHum.w * pulse * smoothstep(0.0, 0.4, since) + mix(uCHum.rgb, vec3(1.0), 0.4) * flash * 0.5;
+		col += uCHum.rgb * max(lum, 0.0) * 2.0 * exp(-since / 0.6) * uHum2.w;
 	}
-	// presence de la personne au sol
-	if (!isWall && uHum2.z > 0.5) {
-		float r = distance(w, uHum2.xy);
-		col += uCHum.rgb * (exp(-r * r / 0.0012) * 1.2 + aaLine(r * 18.0 - T * 0.6, 1.0) * exp(-r * 6.0) * 0.35);
+	// presence des personnes au sol (halo + ondes)
+	if (!isWall && hs.a > 0.002) {
+		col += uCHum.rgb * uCHum.w * (hs.a * 1.2 + aaLine(hs.a * 6.0 - T * 0.6, 1.0) * hs.a * 0.5);
 	}
 	fragColor = TDOutputSwizzle(vec4(col, 1.0));
 }

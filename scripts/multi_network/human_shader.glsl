@@ -1,9 +1,10 @@
 // multi_network / human_shader : propagation du reseau humain (boucle feedback)
 // Espace deplie de la boite : texture carree couvrant x,y dans [-0.5, 1.5] (sol au centre, murs autour).
 // Les coins du carre ne sont pas dans la boite : on y "replie" les voisins pour passer d'un mur a l'autre.
-// Etat : R = atteint (0/1), G = niveau de colonisation (0-1), B = temps d'arrivee (s), A = 1 dans la boite
+// Entree 1 : personnes (8 x 1 : x, y, presente, id) venant des clusters Augmenta et/ou du trig manuel.
+// Etat : R = atteint (0/1), G = niveau de colonisation (0-1), B = temps d'arrivee (s), A = halo des personnes au sol
 uniform vec4 uT;   // x = temps, y = dt, z = vitesse du front (unites/s), w = duree de colonisation (s)
-uniform vec4 uP;   // xy = position de la personne (sol 0-1), z = rayon de depart, w = personne presente (0/1)
+uniform vec4 uP;   // z = rayon de depart (le reste n'est plus utilise : positions dans l'entree 1)
 uniform vec4 uD;   // x = retour de la nature quand personne n'est la (par s), y = irregularite du front, z = hauteur des murs, w = graine
 
 out vec4 fragColor;
@@ -45,10 +46,17 @@ void main()
 	vec4 st = texelFetch(sTD2DInputs[0], px, 0);
 	float reached = st.r, level = st.g, tr = st.b;
 	float T = uT.x, dt = uT.y;
-	bool present = uP.w > 0.5;
-
-	// point de depart : la personne (au sol)
-	if (present && distance(w, uP.xy) < uP.z && reached < 0.5) { reached = 1.0; tr = T; }
+	// personnes presentes : chacune est un point de depart du reseau humain
+	bool present = false;
+	float halo = 0.0;
+	for (int i = 0; i < 8; i++) {
+		vec4 pp = texelFetch(sTD2DInputs[1], ivec2(i, 0), 0);
+		if (pp.z < 0.5) continue;
+		present = true;
+		float d = distance(w, pp.xy);
+		if (rp == 0) halo += exp(-d * d / 0.0012);
+		if (d < uP.z && reached < 0.5) { reached = 1.0; tr = T; }
+	}
 
 	// propagation du front, y compris d'une face a l'autre
 	if (present && reached < 0.5) {
@@ -75,5 +83,5 @@ void main()
 		else level = max(0.0, level - dt * uD.x);
 		if (!present && level <= 0.0) { reached = 0.0; tr = 0.0; }
 	}
-	fragColor = vec4(reached, level, tr, 1.0);
+	fragColor = vec4(reached, level, tr, halo);
 }

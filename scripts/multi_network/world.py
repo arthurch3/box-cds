@@ -80,6 +80,22 @@ def _snap_angle(a, step=math.pi / 4):
 	return round(a / step) * step
 
 
+def tree_bases(seed, face, n_min=3, n_max=5):
+	"""Positions (u, 0-1) des pieds d'arbres d'un mur : meme tirage que trees()."""
+	r = random.Random(seed * 97 + face * 1013)
+	ntree = r.randint(int(n_min), max(int(n_min), int(n_max)))
+	slots = np.linspace(0.1, 0.9, ntree) + np.array([r.uniform(-0.35, 0.35) / ntree for _ in range(ntree)])
+	return [min(max(float(x), 0.05), 0.95) for x in slots]
+
+
+def wall_to_world(face, u, z=0.0):
+	"""Point d'un mur (u, hauteur z) -> espace deplie commun."""
+	if face == 1: return (u, 1.0 + z)
+	if face == 2: return (1.0 + z, 1.0 - u)
+	if face == 3: return (1.0 - u, -z)
+	return (-z, u)
+
+
 def trees(seed, face, n_min=3, n_max=5, density=1.0, spread=1.0):
 	"""Arbres d'un mur, en nuages de points. Renvoie (pts organiques, pts geometriques, arrivee, alea).
 	La version geometrique a la meme structure mais angles a 45 degres, troncons droits, points alignes."""

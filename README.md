@@ -60,17 +60,21 @@ Puis rouvrir `box.toe`, ou, sans fermer TouchDesigner : clic droit sur le COMP c
 
 | Réseau | Où | Forme |
 |---|---|---|
-| Terre | sol, monte sur le bas des murs | courbes de niveau autour de collines aléatoires (`world.bumps`) |
+| Terre | sol, monte sur le bas des murs | courbes de niveau autour de collines aléatoires (`world.bumps`), jamais dans le lit de la rivière : les courbes longent les berges |
 | Eau | sol, monte sur le bas des murs | une grande rivière aléatoire (diagonale ou de bord à bord) en longues lignes de courant, avec tourbillons (`world.river`) |
 | Arbres | murs | arbres en nuages de points qui poussent depuis le bas (`world.trees`) |
 | Air | murs, depuis le haut | nuages de points diffus qui descendent lentement |
-| Humain | partout | maille rouge rigide (droites et diagonales) qui part de la personne |
+| Humain | partout | aucun tracé propre : il colonise et remodèle les autres réseaux à partir de chaque personne |
+
+**Jonctions** (page *Echanges*) : au pied de chaque arbre, le tronc se dissout dans des anneaux topographiques concentriques (*Jonction arbres -> courbes*) ; des racines en nuage de points partent dans le sol, s'allongent vers la rivière et prennent sa couleur, et le courant s'efface là où elles boivent (*Racines*, *Longueur des racines*).
 
 **Échanges** (page *Echanges*) : la sève monte du sol dans les arbres avec la couleur de la terre et de l'eau, les courbes de niveau suivent la rivière et se teintent de bleu, l'air blanchit les couronnes et se teinte de vert à leur contact. Volontairement légers : aucun réseau naturel ne prend le pas sur les autres.
 
-**Réseau humain** (page *Humain*) : *Personne détectée (trig)* place une personne (position aléatoire tant que le capteur n'est pas branché) ; à relier ensuite à `Personx` / `Persony` / `Personpresent` depuis l'Orbbec. Depuis ce point, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Là où il passe, la couleur des réseaux vire d'abord au rouge, puis leur forme se géométrise : collines carrées, rivière en tracé « métro » à 45°, tourbillons carrés, arbres aux branches droites et points alignés, air en blocs. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
+**Entrée Augmenta** (page *Augmenta*). Le COMP a une entrée DAT (`in_clusters`) : y brancher la table des clusters Augmenta (une ligne d'en-tête, puis une ligne par personne). Les colonnes id / x / y sont trouvées par leur nom (listes réglables, par défaut `id`, `x`/`posx`/`centroid.x`…, `y`/`posy`/`centroid.y`…). *Plage x* / *Plage y* convertissent les coordonnées Augmenta vers le sol (0-1), avec inversion / retournement possibles. Jusqu'à 8 personnes ; *Info > Personnes détectées* les compte. Le trig manuel reste disponible pour tester sans capteur.
 
-Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data`, `trees_n/e/s/w`, `trees_atlas`), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
+**Réseau humain** (page *Humain*) : *Personne détectée (trig)* ajoute une personne manuelle (position aléatoire). Depuis chaque personne, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Il n'ajoute pas de calque : là où il passe, la couleur des réseaux existants vire d'abord au rouge, puis leur forme se géométrise : courbes de niveau carrées puis **parcelles** rectangulaires (rectangles emboîtés, sillons, jachères ; *Taille des parcelles*), racines droites, rivière en tracé « métro » à 45°, tourbillons carrés, arbres aux branches droites et points alignés, air en blocs. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
+
+Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data`, `persons`, `trees_n/e/s/w`, `trees_atlas`, lecture des clusters), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
 
 ### `root_generator` — réseau simple
 
