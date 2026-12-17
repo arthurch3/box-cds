@@ -4,4 +4,8 @@ def onPulse(par):
 		c.regenerate()
 	elif par.name == 'Restart':
 		c.restart()
+	elif par.name == 'Persontrig':
+		c.person_enter()
+	elif par.name == 'Personrelease':
+		c.person_leave()
 	return

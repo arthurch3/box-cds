@@ -8,7 +8,7 @@ Boîte immersive (4 murs + sol projetés), pilotée par TouchDesigner, avec une 
 box.toe                    projet principal (coquille : il charge les composants)
 components/                un .tox externe par composant
   root_generator.tox       réseau de racines simple (1 réseau)
-  multi_network.tox        4 réseaux terre / eau / feu / air qui se colonisent
+  multi_network.tox        la boîte : sol + 4 murs, terre / eau / arbres / air + réseau humain
 scripts/<composant>/       scripts Python et shaders GLSL, synchronisés avec les DATs
 data/climat/               dataset climat 1950–2025 (valeurs 0–1) + synthèse des variables
 docs/apercus/              captures du rendu
@@ -52,14 +52,25 @@ Puis rouvrir `box.toe`, ou, sans fermer TouchDesigner : clic droit sur le COMP c
 
 ## Composants
 
-### `multi_network` — 4 réseaux qui se colonisent
+### `multi_network` — la boîte : sol, 4 murs et réseau humain
 
-- **Croissance** (`generator.py`, Script TOP `netmap`) : les 4 réseaux poussent en même temps depuis leurs points de départ, chacun à sa vitesse, avec son propre style (branches, angle, sinuosité). Ils se partagent l'espace ; quand une pointe rencontre un autre réseau, elle s'y connecte (point de contact).
-- **Colonisation** (`state_shader.glsl`, boucle Feedback) : simulation pixel par pixel sur GPU. Un réseau de poids plus fort prend progressivement les branches d'un réseau plus faible, à partir des points de contact. Vitesse = *Vitesse de colonisation* × (poids du plus fort − poids du plus faible). Poids égaux : pas de colonisation. Les poids peuvent changer en direct.
-- **Rendu** (`render_shader.glsl` + `glow_shader.glsl`) : couleur du propriétaire actuel, transition de couleur et éclat au moment de la colonisation, impulsions, scintillement, glow.
-- **Territoires** : CHOP `territories` (canaux `terre`, `eau`, `feu`, `air`) = part de pixels de chaque réseau, aussi visible en page *Info*. Utile pour relier au son ou aux données.
+**5 sorties** (connecteurs du COMP, dans l'ordre) : `out1_sol` (1496×1496), `out2_nord`, `out3_est`, `out4_sud`, `out5_ouest` (1908×954). Les résolutions se règlent en page *Sorties*. `PREVIEW` montre la boîte dépliée (sol au centre, murs autour, bas des murs contre le sol). Chaque mur est vu depuis l'intérieur de la pièce : nord de gauche (ouest) à droite (est), est de nord à sud, sud d'est à ouest, ouest de sud à nord.
 
-Pages de paramètres : *Global* (régénérer, seed, points de départ définis ou aléatoires, vitesse de colonisation), une page par réseau (*Terre*, *Eau*, *Feu*, *Air* : actif, poids, couleur, luminosité, départ X/Y, vitesse, délai, branches...), *Reseau*, *Lumiere*, *Info*.
+**Espace commun.** Tout est calculé dans un même espace déplié (unité = côté du sol, murs de hauteur 0,5). Les réseaux passent donc naturellement du sol aux murs, et le réseau humain passe aussi d'un mur à l'autre par les arêtes verticales.
+
+| Réseau | Où | Forme |
+|---|---|---|
+| Terre | sol, monte sur le bas des murs | courbes de niveau autour de collines aléatoires (`world.bumps`) |
+| Eau | sol, monte sur le bas des murs | une grande rivière aléatoire (diagonale ou de bord à bord) en longues lignes de courant, avec tourbillons (`world.river`) |
+| Arbres | murs | arbres en nuages de points qui poussent depuis le bas (`world.trees`) |
+| Air | murs, depuis le haut | nuages de points diffus qui descendent lentement |
+| Humain | partout | maille rouge rigide (droites et diagonales) qui part de la personne |
+
+**Échanges** (page *Echanges*) : la sève monte du sol dans les arbres avec la couleur de la terre et de l'eau, les courbes de niveau suivent la rivière et se teintent de bleu, l'air blanchit les couronnes et se teinte de vert à leur contact. Volontairement légers : aucun réseau naturel ne prend le pas sur les autres.
+
+**Réseau humain** (page *Humain*) : *Personne détectée (trig)* place une personne (position aléatoire tant que le capteur n'est pas branché) ; à relier ensuite à `Personx` / `Persony` / `Personpresent` depuis l'Orbbec. Depuis ce point, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Là où il passe, la couleur des réseaux vire d'abord au rouge, puis leur forme se géométrise : collines carrées, rivière en tracé « métro » à 45°, tourbillons carrés, arbres aux branches droites et points alignés, air en blocs. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
+
+Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data`, `trees_n/e/s/w`, `trees_atlas`), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
 
 ### `root_generator` — réseau simple
 
@@ -67,4 +78,4 @@ Un réseau de racines lumineux pousse depuis un point (aléatoire ou Start X/Y, 
 
 ## Note licence
 
-La licence Non-Commercial limite la résolution à 1280 px : la résolution par défaut est 1280×720. Les shaders lisent les cartes en UV, donc tout s'adapte si la résolution change.
+La licence Non-Commercial limite chaque image à 1280 px de côté : les sorties demandées (1908×954 et 1496×1496) sortent pour l'instant en 1280×640 et 1280×1280. Avec une licence Commercial ou Pro, elles sortent à la bonne taille sans rien changer. Les shaders lisent tout en coordonnées relatives, donc rien d'autre ne dépend de la résolution.

@@ -1,4 +1,4 @@
-# multi_network / control : horloge, regeneration, reset de la simulation
+# multi_network / control : horloge, regeneration, personne detectee
 import random
 
 def comp():
@@ -15,22 +15,29 @@ def regenerate(new_seed=None):
 def restart():
 	c = comp()
 	c.par.Time = 0.0
-	c.store('hold', 0.0)
-	fb = c.op('state_feedback')
+	c.par.Personpresent = False
+	fb = c.op('human_feedback')
 	if fb is not None:
 		fb.par.resetpulse.pulse()
 
-def info(key, default=0.0):
-	try:
-		return float(op('gen_info')[key, 1].val)
-	except Exception:
-		return default
+def person_enter(x=None, y=None):
+	"""Une personne est detectee. Sans position : position aleatoire (en attendant le capteur)."""
+	P = comp().par
+	if x is None or y is None:
+		if P.Personrandom:
+			x, y = random.uniform(0.12, 0.88), random.uniform(0.12, 0.88)
+		else:
+			x, y = float(P.Personx), float(P.Persony)
+	P.Personx = x
+	P.Persony = y
+	P.Personpresent = True
+
+def person_leave():
+	comp().par.Personpresent = False
 
 def step_frame():
-	c = comp()
-	P = c.par
-	dt = absTime.stepSeconds
+	P = comp().par
 	if P.Play:
-		P.Time = float(P.Time) + dt * float(P.Timescale)
-	if P.Autoregen and float(P.Time) >= info('maxtime') + float(P.Holdtime):
+		P.Time = float(P.Time) + absTime.stepSeconds * float(P.Timescale)
+	if P.Autoregen and not P.Personpresent and float(P.Time) >= float(P.Holdtime):
 		regenerate()
