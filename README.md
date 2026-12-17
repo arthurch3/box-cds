@@ -8,7 +8,7 @@ Boîte immersive (4 murs + sol projetés), pilotée par TouchDesigner, avec une 
 box.toe                    projet principal (coquille : il charge les composants)
 components/                un .tox externe par composant
   root_generator.tox       réseau de racines simple (1 réseau)
-  multi_network.tox        la boîte : sol + 4 murs, terre / eau / arbres / air + réseau humain
+  multi_network.tox        la boîte : sol + 4 murs, végétation / terre / eau + réseau humain
 scripts/<composant>/       scripts Python et shaders GLSL, synchronisés avec les DATs
 data/climat/               dataset climat 1950–2025 (valeurs 0–1) + synthèse des variables
 docs/apercus/              captures du rendu
@@ -58,25 +58,22 @@ Puis rouvrir `box.toe`, ou, sans fermer TouchDesigner : clic droit sur le COMP c
 
 **Espace commun.** Tout est calculé dans un même espace déplié (unité = côté du sol, murs de hauteur 0,5). Les réseaux passent donc naturellement du sol aux murs, et le réseau humain passe aussi d'un mur à l'autre par les arêtes verticales.
 
-Tous les réseaux sont des **nuages de points** : seules les règles de placement changent d'un réseau à l'autre.
+**Direction artistique : nature immersive.** Aucune particule, uniquement des matières continues et douces. Une seule palette (page *Palette*) est partagée par les murs et le sol pour qu'ils restent harmonieux : vert forêt profond (fond), forêt, mousse, vert-jaune naturel (lumière) et une brume turquoise légère. Inspirations : les vidéos d'Heleen Blanken, la « Leafy typeface », les installations végétales immersives.
 
-| Réseau | Où | Règle des points |
+| Réseau | Où | Rendu |
 |---|---|---|
-| Terre | sol uniquement | points alignés sur des courbes de niveau autour de collines aléatoires (`world.bumps`) ; près de l'eau les courbes épousent les berges et entourent des îlots (*Echanges > Ilots*, *Fréquence des ilots*) |
-| Eau | sol uniquement | une grande rivière aléatoire faite de filets de particules : peu de filets, qui s'enroulent en tourbillons et s'entremêlent, deux couches (proche / lointaine) et des zones d'ombre pour la profondeur |
-| Arbres | murs | arbres en nuages de points (`world.trees`) placés à des profondeurs différentes : au loin petits, plus hauts sur le mur et plus sombres, tout près grands et légèrement flous (profondeur de champ) ; le pied du tronc sort de la brume |
-| Air | murs | spores / pollen qui sortent des feuillages et montent vers le ciel en ondulant (*Hauteur des panaches*, *Vitesse de montée*) |
+| Végétation | murs | texture abstraite de feuillage / herbes hautes : coups de pinceau orientés qui se couchent sous le vent et les rafales, grandes masses d'ombre et de lumière, sous-bois sombre en bas, canopée lumineuse en haut, trouées de brume turquoise. Remplit tout le mur, sans zone noire, et se raccorde sans couture aux angles (page *Murs*) |
+| Terre | sol | îlots fermés et resserrés aux bords organiques, séparés par des veines sombres (façon « Leafy »), remplis de vert mousse au cœur sauge, avec des courbes de niveau vert clair qui se referment vers le centre et respirent lentement. Les courbes ne passent jamais sous l'eau (page *Sol*) |
+| Eau | sol | un ruisseau calme qui traverse le sol, tracé aléatoire à chaque régénération : fond plus profond au milieu, trois couches de lignes qui se chevauchent (fond, milieu, surface) et glissent lentement, du sarcelle profond à l'aqua pâle, bords teintés de mousse (page *Eau*) |
 | Humain | partout | aucun tracé propre : il colonise et remodèle les autres réseaux à partir de chaque personne |
 
-Les réseaux du sol ne montent plus sur les murs. Seule jonction conservée entre murs et sol : au pied des arbres du premier plan, des anneaux topographiques (*Jonction arbres -> anneaux*).
-
-**Échanges** (page *Echanges*) : la sève monte dans les arbres avec la couleur du sol, les berges se teintent de bleu, les spores sont vertes en sortant des feuilles puis blanchissent en montant. Volontairement légers : aucun réseau naturel ne prend le pas sur les autres.
+Les réseaux du sol ne montent pas sur les murs.
 
 **Entrée Augmenta** (page *Augmenta*). Le COMP a une entrée DAT (`in_clusters`) : y brancher la table des clusters Augmenta (une ligne d'en-tête, puis une ligne par personne). Les colonnes id / x / y sont trouvées par leur nom (listes réglables, par défaut `id`, `x`/`posx`/`centroid.x`…, `y`/`posy`/`centroid.y`…). *Plage x* / *Plage y* convertissent les coordonnées Augmenta vers le sol (0-1), avec inversion / retournement possibles. Jusqu'à 8 personnes ; *Info > Personnes détectées* les compte. Le trig manuel reste disponible pour tester sans capteur.
 
-**Réseau humain** (page *Humain*) : *Personne détectée (trig)* ajoute une personne manuelle (position aléatoire). Depuis chaque personne, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Il n'ajoute pas de calque : là où il passe, la couleur des réseaux existants vire d'abord au rouge, puis leur forme se géométrise : courbes de niveau carrées puis **parcelles** rectangulaires (rectangles emboîtés, sillons, jachères ; *Taille des parcelles*), courant redressé sans tourbillons, spores alignées sur une trame, rivière en tracé « métro » à 45°, tourbillons carrés, arbres aux branches droites et points alignés, air en blocs. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
+**Réseau humain** (page *Humain*) : *Personne détectée (trig)* ajoute une personne manuelle (position aléatoire). Depuis chaque personne, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Il n'ajoute pas de calque : là où il passe, la couleur des réseaux existants vire d'abord au rouge, puis leur forme se géométrise : les îlots deviennent des **parcelles** rectangulaires (*Taille des parcelles*) aux courbes de niveau carrées, la rivière prend un tracé « métro » à 45° aux lignes droites, et sur les murs la végétation se redresse et s'aligne en traits raides. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
 
-Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data`, `persons`, `trees_n/e/s/w`, `trees_atlas`, lecture des clusters), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
+Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data` et `persons`, lecture des clusters), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
 
 ### `root_generator` — réseau simple
 
