@@ -58,21 +58,23 @@ Puis rouvrir `box.toe`, ou, sans fermer TouchDesigner : clic droit sur le COMP c
 
 **Espace commun.** Tout est calculé dans un même espace déplié (unité = côté du sol, murs de hauteur 0,5). Les réseaux passent donc naturellement du sol aux murs, et le réseau humain passe aussi d'un mur à l'autre par les arêtes verticales.
 
-| Réseau | Où | Forme |
+Tous les réseaux sont des **nuages de points** : seules les règles de placement changent d'un réseau à l'autre.
+
+| Réseau | Où | Règle des points |
 |---|---|---|
-| Terre | sol, monte sur le bas des murs | courbes de niveau autour de collines aléatoires (`world.bumps`), jamais dans le lit de la rivière : les courbes longent les berges |
-| Eau | sol, monte sur le bas des murs | une grande rivière aléatoire (diagonale ou de bord à bord) en longues lignes de courant, avec tourbillons (`world.river`) |
-| Arbres | murs | arbres en nuages de points qui poussent depuis le bas (`world.trees`) |
-| Air | murs, depuis le haut | nuages de points diffus qui descendent lentement |
+| Terre | sol uniquement | points alignés sur des courbes de niveau autour de collines aléatoires (`world.bumps`) ; près de l'eau les courbes épousent les berges et entourent des îlots (*Echanges > Ilots*, *Fréquence des ilots*) |
+| Eau | sol uniquement | une grande rivière aléatoire faite de filets de particules : peu de filets, qui s'enroulent en tourbillons et s'entremêlent, deux couches (proche / lointaine) et des zones d'ombre pour la profondeur |
+| Arbres | murs | arbres en nuages de points (`world.trees`) placés à des profondeurs différentes : au loin petits, plus hauts sur le mur et plus sombres, tout près grands et légèrement flous (profondeur de champ) ; le pied du tronc sort de la brume |
+| Air | murs | spores / pollen qui sortent des feuillages et montent vers le ciel en ondulant (*Hauteur des panaches*, *Vitesse de montée*) |
 | Humain | partout | aucun tracé propre : il colonise et remodèle les autres réseaux à partir de chaque personne |
 
-**Jonctions** (page *Echanges*) : au pied de chaque arbre, le tronc se dissout dans des anneaux topographiques concentriques (*Jonction arbres -> courbes*) ; des racines en nuage de points partent dans le sol, s'allongent vers la rivière et prennent sa couleur, et le courant s'efface là où elles boivent (*Racines*, *Longueur des racines*).
+Les réseaux du sol ne montent plus sur les murs. Seule jonction conservée entre murs et sol : au pied des arbres du premier plan, des anneaux topographiques (*Jonction arbres -> anneaux*).
 
-**Échanges** (page *Echanges*) : la sève monte du sol dans les arbres avec la couleur de la terre et de l'eau, les courbes de niveau suivent la rivière et se teintent de bleu, l'air blanchit les couronnes et se teinte de vert à leur contact. Volontairement légers : aucun réseau naturel ne prend le pas sur les autres.
+**Échanges** (page *Echanges*) : la sève monte dans les arbres avec la couleur du sol, les berges se teintent de bleu, les spores sont vertes en sortant des feuilles puis blanchissent en montant. Volontairement légers : aucun réseau naturel ne prend le pas sur les autres.
 
 **Entrée Augmenta** (page *Augmenta*). Le COMP a une entrée DAT (`in_clusters`) : y brancher la table des clusters Augmenta (une ligne d'en-tête, puis une ligne par personne). Les colonnes id / x / y sont trouvées par leur nom (listes réglables, par défaut `id`, `x`/`posx`/`centroid.x`…, `y`/`posy`/`centroid.y`…). *Plage x* / *Plage y* convertissent les coordonnées Augmenta vers le sol (0-1), avec inversion / retournement possibles. Jusqu'à 8 personnes ; *Info > Personnes détectées* les compte. Le trig manuel reste disponible pour tester sans capteur.
 
-**Réseau humain** (page *Humain*) : *Personne détectée (trig)* ajoute une personne manuelle (position aléatoire). Depuis chaque personne, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Il n'ajoute pas de calque : là où il passe, la couleur des réseaux existants vire d'abord au rouge, puis leur forme se géométrise : courbes de niveau carrées puis **parcelles** rectangulaires (rectangles emboîtés, sillons, jachères ; *Taille des parcelles*), racines droites, rivière en tracé « métro » à 45°, tourbillons carrés, arbres aux branches droites et points alignés, air en blocs. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
+**Réseau humain** (page *Humain*) : *Personne détectée (trig)* ajoute une personne manuelle (position aléatoire). Depuis chaque personne, un front se propage sur tout l'espace (`human_shader.glsl`, boucle Feedback). Il n'ajoute pas de calque : là où il passe, la couleur des réseaux existants vire d'abord au rouge, puis leur forme se géométrise : courbes de niveau carrées puis **parcelles** rectangulaires (rectangles emboîtés, sillons, jachères ; *Taille des parcelles*), courant redressé sans tourbillons, spores alignées sur une trame, rivière en tracé « métro » à 45°, tourbillons carrés, arbres aux branches droites et points alignés, air en blocs. *Personne partie* : la nature reprend lentement (*Retour de la nature*). Le CHOP `human_level` et *Info > Part colonisée* donnent l'avancement.
 
 Fichiers : `world.py` (génération), `gen_callbacks.py` (Script TOPs `data`, `persons`, `trees_n/e/s/w`, `trees_atlas`, lecture des clusters), `face_shader.glsl` (rendu d'une face), `human_shader.glsl` (propagation humaine), `glow_shader.glsl`, `control.py` (temps, régénération, personne).
 

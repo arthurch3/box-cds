@@ -68,8 +68,8 @@ def onCook(scriptOp):
 		# ligne 2 : pieds des arbres dans l'espace commun (x, y, mur, 1) -> jonctions terre / eau / racines
 		k = 0
 		for face in (1, 2, 3, 4):
-			for u in W.tree_bases(seed, face, int(P.Arbremin), int(P.Arbremax)):
-				if k < 64:
+			for u, z in W.tree_bases(seed, face, int(P.Arbremin), int(P.Arbremax)):
+				if k < 64 and z < 0.22:   # seuls les arbres du premier plan touchent le sol
 					x, y = W.wall_to_world(face, u)
 					img[2, k] = (x, y, face, 1.0)
 					k += 1
